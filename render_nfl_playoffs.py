@@ -32,6 +32,7 @@ ESPN_ALIASES = {"WSH": "WAS"}
 CLINCH_LABELS = {"*": "BYE", "z": "DIV", "y": "IN", "x": "IN"}
 ELIMINATED = "e"
 
+CORNER_WIDTH = 170  # right of the footer's centre rule
 SEEDS = 7
 DIVISION_WINNERS = 4
 WILD_CARD_GAMES = ((7, 2), (6, 3), (5, 4))  # away seed, home seed
@@ -46,32 +47,39 @@ RESULTS_LINGER = timedelta(hours=18)
 ROW_TOP, ROW_HEIGHT = 185, 66
 SEED_X = 42
 PENNANT_X = 60
-PENNANT_SIZE = (200, 58)
+PENNANT_SIZE = (200, 62)
+# On Spectra 6 only white and yellow read as light; black, red, blue and green
+# all print dark. Inks that touch must therefore be one light and one dark, or
+# the edge between them disappears.
+LIGHT_INKS = (WHITE, YELLOW)
+# Border bands in device pixels, measured vertically so they hold to the tip.
+PIPING, KEYLINE = 2.5, 1.25
+LETTER_GAP = 1.75  # field kept clear between the border and the lettering
 STAT_X = (296, 364, 425)  # W-L, CONF, CLINCH
-STAT_WIDTHS = (68, 60, 52)
+STAT_WIDTHS = (60, 52, 52)  # leaves a clear gap between two tied records
 ROUND_X = (285, 334, 383, 431)
 ROUND_WIDTH = 46
 
 # Block lettering that matches the division board's pennants (SIL OFL 1.1).
 FONT_BLOCK = nfl.ASSETS / "Graduate-Regular.ttf"
-# name, field, piping, lettering, drop shadow
+# name, field, piping, lettering
 PENNANTS = {
-    "ARI": ("CARDINALS", RED, BLACK, WHITE, None),
-    "ATL": ("FALCONS", BLACK, RED, RED, None),
-    "CAR": ("PANTHERS", BLACK, BLUE, WHITE, None),
-    "CHI": ("BEARS", BLACK, RED, WHITE, None),
-    "DAL": ("COWBOYS", WHITE, BLUE, BLUE, None),
-    "DET": ("LIONS", BLUE, BLACK, WHITE, None),
-    "GB": ("PACKERS", GREEN, YELLOW, YELLOW, BLACK),
-    "LAR": ("RAMS", BLUE, YELLOW, YELLOW, None),
-    "MIN": ("VIKINGS", BLUE, YELLOW, WHITE, None),
-    "NO": ("SAINTS", BLACK, YELLOW, YELLOW, None),
-    "NYG": ("GIANTS", BLUE, RED, WHITE, None),
-    "PHI": ("EAGLES", GREEN, BLACK, WHITE, BLACK),
-    "SEA": ("SEAHAWKS", BLUE, GREEN, WHITE, None),
-    "SF": ("49ERS", RED, YELLOW, WHITE, BLACK),
-    "TB": ("BUCCANEERS", WHITE, RED, RED, None),
-    "WAS": ("COMMANDERS", RED, YELLOW, YELLOW, None),
+    "ARI": ("CARDINALS", RED, BLACK, WHITE),
+    "ATL": ("FALCONS", BLACK, RED, WHITE),
+    "CAR": ("PANTHERS", BLACK, BLUE, WHITE),
+    "CHI": ("BEARS", BLACK, RED, WHITE),
+    "DAL": ("COWBOYS", WHITE, BLUE, BLUE),
+    "DET": ("LIONS", BLUE, BLACK, WHITE),
+    "GB": ("PACKERS", GREEN, YELLOW, YELLOW),
+    "LAR": ("RAMS", BLUE, YELLOW, YELLOW),
+    "MIN": ("VIKINGS", BLUE, YELLOW, WHITE),
+    "NO": ("SAINTS", BLACK, YELLOW, YELLOW),
+    "NYG": ("GIANTS", BLUE, RED, WHITE),
+    "PHI": ("EAGLES", GREEN, BLACK, WHITE),
+    "SEA": ("SEAHAWKS", BLUE, GREEN, WHITE),
+    "SF": ("49ERS", RED, YELLOW, WHITE),
+    "TB": ("BUCCANEERS", WHITE, RED, RED),
+    "WAS": ("COMMANDERS", RED, YELLOW, YELLOW),
 }
 
 
@@ -105,36 +113,49 @@ def warp_columns(mask: Image.Image, size: tuple[int, int], edges) -> Image.Image
     return out
 
 
+def border_bands(piping, field) -> list[tuple[float, tuple]]:
+    """(thickness, ink) from the outside in, alternating light and dark."""
+    if piping in LIGHT_INKS:
+        return [(KEYLINE, BLACK), (PIPING, piping)]  # edge it against the paper
+    if field in LIGHT_INKS:
+        return [(PIPING, piping)]
+    return [(PIPING, piping), (KEYLINE, WHITE)]
+
+
 def make_pennant(abbr: str) -> Image.Image:
     """A club pennant in the division board's style: piped, tapered lettering."""
-    name, field, piping, ink, shadow = PENNANTS[abbr]
+    name, field, piping, ink = PENNANTS[abbr]
     scale = 8
     width, height = (n * scale for n in PENNANT_SIZE)
     art = Image.new("RGB", (width, height), WHITE)
     draw = ImageDraw.Draw(art)
 
-    def triangle(inset_x, inset_y, tip, color):
-        draw.polygon([(inset_x, inset_y), (width - 1 - tip, height // 2),
-                      (inset_x, height - 1 - inset_y)], fill=color)
+    def triangle(inset, color):
+        """The flag shrunk by `inset` device pixels, edges parallel to the outline."""
+        inset = round(inset * scale)
+        slope = height / 2 / width
+        top = round(inset + inset * slope)
+        draw.polygon([(inset, top), (width - 1 - round(inset / slope), height // 2),
+                      (inset, height - 1 - top)], fill=color)
 
-    triangle(0, 0, 0, piping)
-    pipe = 3 * scale
-    triangle(pipe, round(pipe * 1.2), pipe * 4, field)
+    border = 0
+    for thickness, band in border_bands(piping, field):
+        triangle(border, band)
+        border += thickness
+    triangle(border, field)
 
     # Lettering tapers with the flag; short names stay short of the full run.
-    text_width = min(0.64, 0.12 * len(name) + 0.04) * width
+    text_width = min(0.58, 0.12 * len(name) + 0.04) * width
     size = (round(text_width), height)
-    left = 7 * scale
+    left = 8 * scale
 
     def edges(t):
         available = height * (1 - (left + t * text_width) / width)
-        half = (available * 0.80 - pipe * 0.5) / 2
+        half = min(available * 0.40, available / 2 - (border + LETTER_GAP) * scale)
         return height / 2 - half, height / 2 + half
 
     letters = warp_columns(block_text(name, 200, 0.018), size, edges)
     letters = letters.point(lambda v: 255 if v >= 128 else 0)
-    if shadow is not None:
-        art.paste(shadow, (left + scale, scale), letters)
     art.paste(ink, (left, 0), letters)
     # One mask per ink, decided by coverage, so no blended colours can appear.
     return _snap(art, PENNANT_SIZE)
@@ -309,9 +330,12 @@ def render(rows: list[dict], week: int | None, now: datetime,
     nfl.draw_footer(img, "WILD CARD", f"WEEK {week or '—'}", cells, "TBD")
     hunt = [row for row in rows[SEEDS:] if not row["eliminated"]][:2]
     if hunt:
+        # Name one club rather than shrink the line when long records crowd it.
+        font = nfl.load_font(nfl.FONT_BOLD, nfl.CORNER_SIZE)
         text = "NEXT: " + ", ".join(f"{row['abbr']} {row['wl']}" for row in hunt)
-        nfl.draw_crisp_text(img, (449, 775), text,
-                            nfl.fitted_font(text, nfl.FONT_BOLD, 9, 168, 8), anchor="rm")
+        if font.getlength(text) > CORNER_WIDTH:
+            text = f"NEXT: {hunt[0]['abbr']} {hunt[0]['wl']}"
+        nfl.draw_crisp_text(img, (449, 775), text, font, anchor="rm")
     nfl.draw_frame(img)
     return img
 

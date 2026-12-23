@@ -66,6 +66,7 @@ ROW_CENTERS = (230, 350, 470, 590)
 STAT_X = (302, 370, 431)  # W-L, DIV, GB
 STAT_WIDTHS = (68, 62, 44)
 DATE_X, DATE_Y = 240, 145
+CORNER_SIZE = 12  # smaller digits fill in on the physical panel
 # The slab "THIS WEEK" title in the master artwork, in device pixels.
 TITLE_BOX = (164, 664, 316, 684)
 # Where the pole's left edge lands once the transparent margin is trimmed off.
@@ -458,14 +459,14 @@ def draw_footer(img: Image.Image, footer_title: str, corner: str,
     draw.rectangle(TITLE_BOX, fill=WHITE)
     img.paste(BLACK, (166, 665), title_mask)
 
-    draw_crisp_text(img, (41, 775), corner, load_font(FONT_BOLD, 9), anchor="lm")
+    draw_crisp_text(img, (41, 775), corner, load_font(FONT_BOLD, CORNER_SIZE), anchor="lm")
     if not cells:
         draw_crisp_text(img, (240, 722), empty, load_font(FONT_BOLD, 14))
         return
     cells = cells[:4]
     left, right = 37, 443
     width = (right - left) / len(cells)
-    name_size, time_size = (15, 13) if len(cells) <= 3 else (12, 11)
+    name_size, time_size = (16, 15) if len(cells) <= 3 else (13, 12)
     for i, (name, status) in enumerate(cells):
         cx = left + width * (i + 0.5)
         if i:

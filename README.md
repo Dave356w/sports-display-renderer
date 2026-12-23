@@ -27,7 +27,7 @@ Output: `public/mlb_nl_west.png`
 - games behind the division leader
 - the current week's unique NFC West matchups, each showing its Pacific kickoff time until the game is final and its score afterwards
 
-Schedule and result data come from [nflverse's `games.csv`](https://github.com/nflverse/nfldata), a keyless static file served off GitHub — no API key, quota, or user-agent gate. Standings are computed from completed regular-season games rather than read from a standings feed. The NFL renderer scales the artwork first, then draws solid black text and pixel-aligned rules at the final 480x800 resolution. The original This Week section retains its artwork, single-row game columns, font sizes, colors, and live schedule/result behavior.
+Schedule and result data come from [nflverse's `games.csv`](https://github.com/nflverse/nfldata), a keyless static file served off GitHub — no API key, quota, or user-agent gate. Standings are computed from completed regular-season games rather than read from a standings feed. The NFL renderer scales the artwork first, then draws solid black text and pixel-aligned rules at the final 480x800 resolution. The original This Week section retains its artwork, single-row game columns, colors, and live schedule/result behavior.
 
 Clubs tied on winning percentage are ordered by a fixed NFC West fallback, not the NFL's full tiebreaker sequence.
 
@@ -35,10 +35,10 @@ Artwork lives in `assets/nfl/`: `background.png` (971x1619 master) plus one 2172
 
 ### E1002 artwork treatment
 
-- Exact 480x800 portrait RGB PNG; standings text is drawn at native resolution without dithering. The weekly-games footer keeps its original rendering.
+- Exact 480x800 portrait RGB PNG; standings text is drawn at native resolution without dithering. 
 - Updated artwork uses six nominal encoding colors: black, white, red, green, blue, yellow. These are not measured physical ink colors. Dark team blues/reds are mapped by hue so a nearest-RGB conversion does not erase the pennants into black.
 - White background, solid black numbers, 1–2px rules and a 12px outer margin.
-- Long/tied standings records fit their own column without overlapping. The This Week layout is unchanged.
+- Long/tied standings records fit their own column without overlapping. Footer type is at least 12px where it fits, because smaller digits fill in on the panel.
 - The styled text-only pennants are the default at `public/nfl_nfc_west.png`, so existing display configurations use the new artwork. `public/nfl_nfc_west_text.png` holds the same standings image. The original illustrated assets remain available in `assets/nfl/`.
 
 Display the PNG at 1:1 resolution. In the device/content software, avoid additional smoothing, resizing, or dithering where configurable. If firmware expects a landscape 800x480 buffer, rotate the portrait image by 90 degrees without resampling rather than stretching it. Actual contrast and colors still need a check on the physical screen.
@@ -77,6 +77,7 @@ Output: `public/nfl_nfc_playoffs.png`, and `public/nfl_nfc_west.png` once the NF
 - The CLINCH column (`BYE`, `DIV`, `IN`) comes from ESPN's standings feed. If that feed fails, the column shows dashes and the seeds are unaffected.
 - If the results feed fails, the previous image is kept.
 - After the regular season the columns become WC / DIV / CONF / SB results, clubs still playing move above the red rule, and the footer follows the current round through the Super Bowl. Finished rounds stay in the footer for 18 hours after their last kickoff.
+- Pennant colors follow how Spectra 6 inks print: only white and yellow read as light, so touching inks are always one light and one dark. Dark borders get a white inner line; yellow borders get a black outer edge.
 - Pennants are drawn at runtime for all 16 clubs in `assets/nfl/Graduate-Regular.ttf` (SIL Open Font License, see `Graduate-OFL.txt`).
 
 ### NFC West page

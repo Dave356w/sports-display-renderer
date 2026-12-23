@@ -113,6 +113,24 @@ class PlayoffDisplayTests(unittest.TestCase):
         self.assertLessEqual(playoffs.PENNANT_X + playoffs.PENNANT_SIZE[0],
                              playoffs.STAT_X[0] - playoffs.STAT_WIDTHS[0] // 2)
 
+    def test_touching_pennant_inks_contrast_on_the_real_panel(self):
+        # Photographed 7.3" Spectra 6 patches, from the epaper-dithering package.
+        measured = {nfl.BLACK: (26, 13, 35), nfl.WHITE: (185, 202, 205),
+                    nfl.YELLOW: (202, 184, 0), nfl.RED: (121, 9, 0),
+                    nfl.BLUE: (0, 69, 139), nfl.GREEN: (40, 82, 57)}
+
+        def luminance(ink):
+            r, g, b = ((v / 255) ** 2.2 for v in measured[ink])
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        for abbr, (_, field, piping, letters) in playoffs.PENNANTS.items():
+            bands = [ink for _, ink in playoffs.border_bands(piping, field)]
+            stack = [nfl.WHITE, *bands, field, letters]  # paper to lettering
+            for a, b in zip(stack, stack[1:]):
+                light, dark = sorted((luminance(a), luminance(b)), reverse=True)
+                with self.subTest(club=abbr, inks=(a, b)):
+                    self.assertGreater((light + 0.05) / (dark + 0.05), 3)
+
     def test_native_palette_with_widest_records(self):
         for row in self.rows:
             row.update(wl="10-6-1", conf="10-1-1", clinch="BYE")
