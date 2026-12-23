@@ -70,9 +70,12 @@ Outputs: `public/nfl_nfc_west.png` and `public/nfl_nfc_west_text.png`
 python render_nfl_playoffs.py
 ```
 
-Output: `public/nfl_nfc_playoffs.png`, and `public/nfl_nfc_west.png` once the NFC West is decided
+Outputs:
+- `public/nfl_nfc_playoffs.png`: original pennant playoff board, preserved.
+- `public/nfl_nfc_playoffs_ticket.png`: retro admission-ticket playoff board (red ticket border, team-color ribbons, perforated cutoff, projected matchups).
+- `public/nfl_nfc_west.png`: switches to the ticket board once the NFC West is decided.
 
-- `public/nfl_nfc_west.png` is the address the display polls. It shows the standings until one club's record cannot be caught (or the regular season ends), then the playoff board, and returns to the standings when the next season's schedule is published. `public/nfl_nfc_west_text.png` always shows the standings.
+- `public/nfl_nfc_west.png` is the address the display polls. It shows the standings until one club's record cannot be caught (or the regular season ends), then the retro admission-ticket playoff board, and returns to the standings when the next season's schedule is published. `public/nfl_nfc_west_text.png` always shows the standings.
 - Seeds are computed in `nfl_seeding.py` from the same nflverse results, using the NFL's division and wild-card tiebreakers through net points. Net touchdowns and the coin toss are not derivable from scores; a tie that reaches them falls back to alphabetical order.
 - The CLINCH column (`BYE`, `DIV`, `IN`) comes from ESPN's standings feed. If that feed fails, the column shows dashes and the seeds are unaffected.
 - If the results feed fails, the previous image is kept.

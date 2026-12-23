@@ -36,6 +36,13 @@
       <div class="meta">The image is regenerated automatically by GitHub Actions.</div>
     </section>
     <section class="card">
+      <img id="ticket" src="public/nfl_nfc_playoffs_ticket.png" alt="NFC playoff admission-ticket e-paper display" width="480" height="800">
+      <nav>
+        <a href="public/nfl_nfc_playoffs_ticket.png">Open ticket PNG</a>
+      </nav>
+      <div class="meta">Retro admission-ticket playoff board, updated automatically.</div>
+    </section>
+    <section class="card">
       <img id="playoffs" src="public/nfl_nfc_playoffs.png" alt="NFC playoff seeding e-paper display" width="480" height="800">
       <nav>
         <a href="public/nfl_nfc_playoffs.png">Open PNG</a>
@@ -45,6 +52,7 @@
   </main>
   <script>
     document.getElementById("display").src = "public/nfl_nfc_west_text.png?v=" + Date.now();
+    document.getElementById("ticket").src = "public/nfl_nfc_playoffs_ticket.png?v=" + Date.now();
     document.getElementById("playoffs").src = "public/nfl_nfc_playoffs.png?v=" + Date.now();
   </script>
 </body>
