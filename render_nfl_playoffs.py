@@ -2,7 +2,12 @@
 
 Companion to ``render_nfl.py``: same masthead, pennant rows, footer box and
 six-ink native 480x800 output, showing the seven NFC seeds "if the season ended
-today" and the Wild Card games they would produce.
+today" and the Wild Card games they would produce. Once the regular season
+ends the same rows track each club's result by round, through the Super Bowl.
+
+``public/nfl_nfc_west.png`` is the address the display polls. ``render_nfl.py``
+writes the standings there first; from the moment the NFC West is decided this
+script replaces it with the playoff board. A new season's schedule undoes that.
 
 Records and seeds come from the same nflverse ``games.csv`` as the division
 board (see ``nfl_seeding.py``). Clinch marks come from ESPN's standings feed and
@@ -11,12 +16,13 @@ are optional: if that feed fails, the column shows dashes.
 from __future__ import annotations
 
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from PIL import Image, ImageDraw, ImageFont
 
 import render_nfl as nfl
-from nfl_seeding import DIVISION_OF, Season, seed_conference
+from nfl_seeding import (DIVISION_OF, DIVISIONS, Season, division_decided,
+                         regular_season_over, seed_conference)
 from render_nfl import BLACK, BLUE, GREEN, RED, WHITE, YELLOW
 
 OUT = nfl.ROOT / "public" / "nfl_nfc_playoffs.png"
@@ -30,6 +36,11 @@ SEEDS = 7
 DIVISION_WINNERS = 4
 WILD_CARD_GAMES = ((7, 2), (6, 3), (5, 4))  # away seed, home seed
 LAST_REGULAR_WEEK = 18
+# nflverse game_type, column header, footer title
+ROUNDS = (("WC", "WC", "WILD CARD"), ("DIV", "DIV", "DIVISIONAL"),
+          ("CON", "CONF", "NFC TITLE"), ("SB", "SB", "SUPER BOWL"))
+# How long a finished round's scores stay in the footer, from its last kickoff.
+RESULTS_LINGER = timedelta(hours=18)
 
 # Final device pixels.
 ROW_TOP, ROW_HEIGHT = 185, 66
@@ -38,6 +49,8 @@ PENNANT_X = 60
 PENNANT_SIZE = (200, 58)
 STAT_X = (296, 364, 425)  # W-L, CONF, CLINCH
 STAT_WIDTHS = (68, 60, 52)
+ROUND_X = (285, 334, 383, 431)
+ROUND_WIDTH = 46
 
 # Block lettering that matches the division board's pennants (SIL OFL 1.1).
 FONT_BLOCK = nfl.ASSETS / "Graduate-Regular.ttf"
@@ -191,14 +204,76 @@ def playoff_rows(games: list[dict], clinches: dict[str, str]) -> list[dict]:
     } for seed, abbr in enumerate(seed_conference(season, "NFC"), start=1)]
 
 
-def render(rows: list[dict], week: int | None, now: datetime) -> Image.Image:
+def bracket(seeds: list[str], games: list[dict], now: datetime) -> dict:
+    """Postseason state for the seven NFC `seeds`, best first.
+
+    Pairings follow from the seeds and results (the top seed left always hosts
+    the lowest), so a round is shown before nflverse lists its games; the feed
+    then supplies kickoff times and scores.
+    """
+    listed = {(g["game_type"], frozenset((g["home"], g["away"]))): g for g in games}
+    results: dict[str, list[str]] = {club: [] for club in seeds}
+    results[seeds[0]].append("BYE")
+    alive = list(seeds)
+    title, cells = "", []
+    for index, (kind, _, round_title) in enumerate(ROUNDS):
+        if kind == "SB":
+            # The AFC side is only known from the feed.
+            final = next((g for g in games if g["game_type"] == "SB"
+                          and alive[0] in (g["home"], g["away"])), None)
+            pairs = [(final["away"], final["home"])] if final else [(alive[0], "AFC")]
+        else:
+            field = alive[1:] if kind == "WC" else alive
+            pairs = [(field[-1 - i], field[i]) for i in range(len(field) // 2)]
+        played = [listed.get((kind, frozenset(pair))) for pair in pairs]
+        started = [g["dt"] for g in played if g]
+        previous_done = index == 0 or now >= shown_until
+        if previous_done:
+            title = round_title
+            cells = [_playoff_cell(pair, g) for pair, g in zip(pairs, played)]
+        for pair, g in zip(pairs, played):
+            if not (g and g["played"]):
+                continue
+            home_won = g["home_score"] > g["away_score"]
+            winner = g["home"] if home_won else g["away"]
+            for club in pair:
+                if club in results:
+                    results[club].append("W" if club == winner else "L")
+                    if club != winner:
+                        alive.remove(club)
+        if not all(g and g["played"] for g in played):
+            break
+        shown_until = max(started) + RESULTS_LINGER
+    return {"results": results, "alive": alive, "title": title, "cells": cells}
+
+
+def _playoff_cell(pair: tuple[str, str], game: dict | None) -> tuple[str, str]:
+    if game is None:
+        return f"{pair[0]} @ {pair[1]}" if pair[1] != "AFC" else f"{pair[0]} vs AFC", "TBD"
+    separator = "vs" if game["game_type"] == "SB" else "@"
+    status = (f"FINAL {game['away_score']}-{game['home_score']}" if game["played"]
+              else nfl.time_label(game["dt"]))
+    return f"{game['away']} {separator} {game['home']}", status
+
+
+def render(rows: list[dict], week: int | None, now: datetime,
+           postseason: dict | None = None) -> Image.Image:
+    """The seeding board, or the round-by-round board when given a `bracket`."""
     img = Image.new("RGB", nfl.DEVICE_OUTPUT_SIZE, WHITE)
     draw = ImageDraw.Draw(img)
     draw_masthead(img)
     date = now.strftime("%B %-d, %Y").upper()
     nfl.draw_crisp_text(img, (nfl.DATE_X, nfl.DATE_Y), date,
                         nfl.fitted_font(date, nfl.FONT_SERIF, 20, 420))
-    for x, label in zip(STAT_X, ("W-L", "CONF", "CLINCH")):
+    if postseason:
+        # Clubs still playing sit above the red rule, both groups in seed order.
+        rows = sorted(rows[:SEEDS], key=lambda r: r["abbr"] not in postseason["alive"])
+        split = len(postseason["alive"])
+        headers = zip(ROUND_X, (header for _, header, _ in ROUNDS))
+    else:
+        split = DIVISION_WINNERS
+        headers = zip(STAT_X, ("W-L", "CONF", "CLINCH"))
+    for x, label in headers:
         nfl.draw_crisp_text(img, (x, 171), label, nfl.load_font(nfl.FONT_HEAVY, 14))
     draw.line((26, 184, 454, 184), fill=BLACK, width=2)
 
@@ -208,20 +283,30 @@ def render(rows: list[dict], week: int | None, now: datetime) -> Image.Image:
         nfl.draw_crisp_text(img, (SEED_X, cy), str(row["seed"]),
                             nfl.load_font(nfl.FONT_SERIF, 30))
         img.paste(make_pennant(row["abbr"]), (PENNANT_X, cy - PENNANT_SIZE[1] // 2))
-        for x, width, key, size in zip(STAT_X, STAT_WIDTHS, ("wl", "conf", "clinch"),
-                                       (24, 20, 18)):
-            nfl.draw_crisp_text(img, (x, cy), row[key],
-                                nfl.fitted_font(row[key], nfl.FONT_HEAVY, size, width, 13))
-        if slot + 1 == DIVISION_WINNERS:
+        if postseason:
+            for x, result in zip(ROUND_X, postseason["results"][row["abbr"]]):
+                nfl.draw_crisp_text(img, (x, cy), result, nfl.fitted_font(
+                    result, nfl.FONT_HEAVY, 18 if result == "BYE" else 24, ROUND_WIDTH, 13))
+        else:
+            for x, width, key, size in zip(STAT_X, STAT_WIDTHS, ("wl", "conf", "clinch"),
+                                           (24, 20, 18)):
+                nfl.draw_crisp_text(img, (x, cy), row[key], nfl.fitted_font(
+                    row[key], nfl.FONT_HEAVY, size, width, 13))
+        if slot + 1 == split and split < SEEDS:
             # Division winners above, wild cards below.
             draw.rectangle((26, top + ROW_HEIGHT - 1, 454, top + ROW_HEIGHT + 1), fill=RED)
         elif slot + 1 < SEEDS:
             draw.line((26, top + ROW_HEIGHT, 454, top + ROW_HEIGHT), fill=BLACK, width=1)
 
+    if postseason:
+        nfl.draw_footer(img, postseason["title"], "POSTSEASON", postseason["cells"], "TBD")
+        nfl.draw_frame(img)
+        return img
+
     by_seed = {row["seed"]: row["abbr"] for row in rows}
     cells = [(f"{by_seed[away]} @ {by_seed[home]}", f"{away} @ {home}")
              for away, home in WILD_CARD_GAMES]
-    nfl.draw_footer(img, "WILD CARD", week, cells)
+    nfl.draw_footer(img, "WILD CARD", f"WEEK {week or '—'}", cells, "TBD")
     hunt = [row for row in rows[SEEDS:] if not row["eliminated"]][:2]
     if hunt:
         text = "NEXT: " + ", ".join(f"{row['abbr']} {row['wl']}" for row in hunt)
@@ -258,9 +343,18 @@ def main() -> int:
         print(f"  {row['seed']:2d} {row['abbr']:3s} {DIVISION_OF[row['abbr']][1]:5s} "
               f"{row['wl']:6s} CONF {row['conf']:6s} "
               f"{'OUT' if row['eliminated'] else row['clinch']}")
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    render(rows, week, now).save(OUT, format="PNG", optimize=True)
-    print(f"Wrote {OUT}")
+    postseason = None
+    if regular_season_over(games):
+        postseason = bracket([row["abbr"] for row in rows[:SEEDS]], games, now)
+        print(f"  {postseason['title']}: {postseason['cells']}")
+    image = render(rows, week, now, postseason)
+    outputs = [OUT]
+    if division_decided(games, DIVISIONS["NFC"]["WEST"]):
+        outputs.append(nfl.OUT)  # the address the display polls
+    for path in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path, format="PNG", optimize=True)
+        print(f"Wrote {path}")
     return 0
 
 

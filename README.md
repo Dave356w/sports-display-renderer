@@ -39,13 +39,13 @@ Artwork lives in `assets/nfl/`: `background.png` (971x1619 master) plus one 2172
 - Updated artwork uses six nominal encoding colors: black, white, red, green, blue, yellow. These are not measured physical ink colors. Dark team blues/reds are mapped by hue so a nearest-RGB conversion does not erase the pennants into black.
 - White background, solid black numbers, 1–2px rules and a 12px outer margin.
 - Long/tied standings records fit their own column without overlapping. The This Week layout is unchanged.
-- The styled text-only pennants are the default at `public/nfl_nfc_west.png`, so existing display configurations use the new artwork. `public/nfl_nfc_west_text.png` remains an identical alias. The original illustrated assets remain available in `assets/nfl/`.
+- The styled text-only pennants are the default at `public/nfl_nfc_west.png`, so existing display configurations use the new artwork. `public/nfl_nfc_west_text.png` holds the same standings image. The original illustrated assets remain available in `assets/nfl/`.
 
 Display the PNG at 1:1 resolution. In the device/content software, avoid additional smoothing, resizing, or dithering where configurable. If firmware expects a landscape 800x480 buffer, rotate the portrait image by 90 degrees without resampling rather than stretching it. Actual contrast and colors still need a check on the physical screen.
 
 Hardware reference: [Seeed E1002 specifications](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1002/).
 
-![NFC West Standings](https://raw.githubusercontent.com/Dave356w/sports-display-renderer/main/public/nfl_nfc_west.png)
+![NFC West Standings](https://raw.githubusercontent.com/Dave356w/sports-display-renderer/main/public/nfl_nfc_west_text.png)
 
 ```bash
 pip install -r requirements.txt
@@ -70,12 +70,13 @@ Outputs: `public/nfl_nfc_west.png` and `public/nfl_nfc_west_text.png`
 python render_nfl_playoffs.py
 ```
 
-Output: `public/nfl_nfc_playoffs.png`
+Output: `public/nfl_nfc_playoffs.png`, and `public/nfl_nfc_west.png` once the NFC West is decided
 
+- `public/nfl_nfc_west.png` is the address the display polls. It shows the standings until one club's record cannot be caught (or the regular season ends), then the playoff board, and returns to the standings when the next season's schedule is published. `public/nfl_nfc_west_text.png` always shows the standings.
 - Seeds are computed in `nfl_seeding.py` from the same nflverse results, using the NFL's division and wild-card tiebreakers through net points. Net touchdowns and the coin toss are not derivable from scores; a tie that reaches them falls back to alphabetical order.
 - The CLINCH column (`BYE`, `DIV`, `IN`) comes from ESPN's standings feed. If that feed fails, the column shows dashes and the seeds are unaffected.
 - If the results feed fails, the previous image is kept.
-- Seeds stop changing after Week 18; the board does not follow the postseason bracket.
+- After the regular season the columns become WC / DIV / CONF / SB results, clubs still playing move above the red rule, and the footer follows the current round through the Super Bowl. Finished rounds stay in the footer for 18 hours after their last kickoff.
 - Pennants are drawn at runtime for all 16 clubs in `assets/nfl/Graduate-Regular.ttf` (SIL Open Font License, see `Graduate-OFL.txt`).
 
 ### NFC West page
