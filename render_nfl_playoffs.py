@@ -47,7 +47,8 @@ RESULTS_LINGER = timedelta(hours=18)
 ROW_TOP, ROW_HEIGHT = 185, 66
 SEED_X = 42
 PENNANT_X = 60
-PENNANT_SIZE = (200, 62)
+PENNANT_SIZE = (180, 62)
+EDGE_CURVE = 0.82  # below 1 bows the edges outward, giving the last letters room
 # On Spectra 6 only white and yellow read as light; black, red, blue and green
 # all print dark. Inks that touch must therefore be one light and one dark, or
 # the edge between them disappears.
@@ -130,28 +131,31 @@ def make_pennant(abbr: str) -> Image.Image:
     art = Image.new("RGB", (width, height), WHITE)
     draw = ImageDraw.Draw(art)
 
-    def triangle(inset, color):
-        """The flag shrunk by `inset` device pixels, edges parallel to the outline."""
+    def half_height(x):
+        return height / 2 * (1 - x / width) ** EDGE_CURVE
+
+    def flag(inset, color):
+        """The flag shrunk by `inset` device pixels on every side."""
         inset = round(inset * scale)
-        slope = height / 2 / width
-        top = round(inset + inset * slope)
-        draw.polygon([(inset, top), (width - 1 - round(inset / slope), height // 2),
-                      (inset, height - 1 - top)], fill=color)
+        for x in range(inset, width):
+            half = half_height(x) - inset
+            if half > 0:
+                draw.line((x, height / 2 - half, x, height / 2 + half), fill=color)
 
     border = 0
     for thickness, band in border_bands(piping, field):
-        triangle(border, band)
+        flag(border, band)
         border += thickness
-    triangle(border, field)
+    flag(border, field)
 
     # Lettering tapers with the flag; short names stay short of the full run.
-    text_width = min(0.58, 0.12 * len(name) + 0.04) * width
+    text_width = min(0.68, 0.133 * len(name) + 0.04) * width
     size = (round(text_width), height)
     left = 8 * scale
 
     def edges(t):
-        available = height * (1 - (left + t * text_width) / width)
-        half = min(available * 0.40, available / 2 - (border + LETTER_GAP) * scale)
+        available = half_height(left + t * text_width)
+        half = min(available * 0.80, available - (border + LETTER_GAP) * scale)
         return height / 2 - half, height / 2 + half
 
     letters = warp_columns(block_text(name, 200, 0.018), size, edges)
