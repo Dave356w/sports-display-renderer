@@ -3,6 +3,8 @@
 Uses the same rows and postseason state as render_nfl_playoffs, without
 duplicating any data acquisition or seeding logic.
 """
+from math import cos, sin, pi
+
 from PIL import Image, ImageDraw, ImageFont
 
 import render_nfl as nfl
@@ -30,17 +32,45 @@ def label(img, x, y, value, size, width, *, ink=BLACK, font=nfl.FONT_BOLD,
                         fill=ink, anchor=anchor)
 
 
-def condensed(img, box, text, ink=BLACK, stroke=1):
+def condensed(img, box, text, ink=BLACK, stroke=1, *, fit=False, arch=0):
     """Draw a tightly fitted varsity mask, then threshold to one solid ink."""
     l, t, r, b = box
     font = ImageFont.truetype(GRADUATE, 120)
-    bounds = font.getbbox(text, stroke_width=stroke)
-    mask = Image.new("L", (bounds[2]-bounds[0], bounds[3]-bounds[1]), 0)
-    ImageDraw.Draw(mask).text((-bounds[0], -bounds[1]), text, font=font,
-                              fill=255, stroke_width=stroke)
+    # Separate glyph masks prevent bold strokes from fusing on narrow rows.
+    pieces = []
+    for char in text:
+        if char == " ":
+            pieces.append(Image.new("L", (25, 120), 0))
+            continue
+        bounds = font.getbbox(char, stroke_width=stroke)
+        piece = Image.new("L", (bounds[2]-bounds[0], 160), 0)
+        ImageDraw.Draw(piece).text((-bounds[0], 10), char, font=font,
+                                   fill=255, stroke_width=stroke)
+        pieces.append(piece)
+    gap = 6
+    mask = Image.new("L", (sum(p.width for p in pieces)+gap*(len(pieces)-1), 160), 0)
+    x = 0
+    for piece in pieces:
+        mask.paste(piece, (x, 0))
+        x += piece.width + gap
     mask = mask.crop(mask.getbbox())
-    mask = mask.resize((r-l, b-t), Image.Resampling.LANCZOS)
+    h = b-t-arch
+    w = min(r-l, round(mask.width*h/mask.height)) if fit else r-l
+    mask = mask.resize((w, h), Image.Resampling.LANCZOS)
+    if arch:
+        curved = Image.new("L", (w, h+arch), 0)
+        for x in range(w):
+            y = round(arch*((2*x/max(1,w-1))-1)**2)
+            curved.paste(mask.crop((x, 0, x+1, h)), (x,y))
+        mask = curved
     img.paste(ink, (l, t), mask.point(lambda v: 255 if v >= 128 else 0))
+
+
+def star(draw, x, y, radius, ink=RED):
+    points = [(round(x+cos(-pi/2+i*pi/5)*radius*(1 if i%2==0 else .43)),
+               round(y+sin(-pi/2+i*pi/5)*radius*(1 if i%2==0 else .43)))
+              for i in range(10)]
+    draw.polygon(points, fill=ink)
 
 
 def dashed(draw, y, x1, x2, ink=RED):
@@ -72,12 +102,16 @@ def ticket_border(draw, box, ink=RED, step=30, radius=5, sides=False):
 def render(rows, week, now, postseason=None):
     img = Image.new("RGB", nfl.DEVICE_OUTPUT_SIZE, WHITE)
     d = ImageDraw.Draw(img)
-    ticket_border(d, (14, 14, 465, 785), step=31, radius=5)
-    for x in (26, 33, 440, 447):
-        d.line((x, 38, x, 99), fill=RED, width=2)
-    condensed(img, (46, 36, 434, 101), "NFC PLAYOFFS", stroke=3)
-    d.line((80, 111, 400, 111), fill=RED, width=2)
-    label(img, 240, 132, now.strftime("%B %d, %Y").upper(), 20, 345,
+    ticket_border(d, (14, 14, 465, 785), step=32, radius=8)
+    for x in (27, 33, 39, 440, 446, 452):
+        d.line((x, 49, x, 104), fill=RED, width=2)
+    condensed(img, (48, 31, 432, 104), "NFC PLAYOFFS", stroke=5, arch=7)
+    # Fine curved underline follows the old admission-ticket masthead.
+    d.line([(100, 115), (150, 109), (195, 106), (240, 105),
+            (285, 106), (330, 109), (380, 115)], fill=RED, width=3)
+    star(d, 77, 132, 8)
+    star(d, 403, 132, 8)
+    label(img, 240, 132, now.strftime("%B %d, %Y").upper(), 21, 300,
           font=nfl.FONT_SERIF)
     dashed(d, 151, 30, 450, BLACK)
 
@@ -100,16 +134,19 @@ def render(rows, week, now, postseason=None):
         bottom, cy = top+57, top+28
         # Black perforated seed stub and a colored admission-ticket ribbon.
         d.rectangle((29, top, 65, bottom), outline=BLACK, width=2)
-        for y in (top+1, bottom-1):
-            d.ellipse((24, y-4, 34, y+4), fill=WHITE, outline=BLACK)
-        label(img, 47, cy, str(row["seed"]), 28, 28, font=nfl.FONT_SERIF)
+        # Inward semicircular perforations, rather than detached circular holes.
+        for y in (top+9, bottom-9):
+            d.ellipse((23, y-6, 35, y+6), fill=WHITE, outline=BLACK, width=2)
+            d.rectangle((23, y-6, 28, y+6), fill=WHITE)
+        label(img, 47, cy, str(row["seed"]), 30, 29, font=nfl.FONT_HEAVY)
         name, ink = RIBBONS[row["abbr"]]
         d.polygon([(72, top+4), (ribbon_right, top+4),
                    (ribbon_right-22, cy), (ribbon_right, bottom-4),
                    (72, bottom-4)], fill=ink, outline=BLACK)
-        text_width = min(ribbon_right-105, max(74, len(name)*18))
-        condensed(img, (80, cy-17, 80+text_width, cy+17), name,
-                  BLACK if ink == YELLOW else WHITE, stroke=2)
+        # Bold slab-style varsity letters, preserving their natural proportions
+        # until the longest club names need horizontal compression.
+        condensed(img, (80, cy-16, ribbon_right-25, cy+16), name,
+                  BLACK if ink == YELLOW else WHITE, stroke=4, fit=True)
         values = postseason["results"][row["abbr"]] if postseason else (
             row["wl"], row["conf"], row["clinch"])
         for i,(x,width,value) in enumerate(zip(xs, widths, values)):
@@ -131,8 +168,11 @@ def render(rows, week, now, postseason=None):
         # Keep only the next two contenders; fit or fall back to one.
         contenders = [r for r in rows[7:] if not r["eliminated"]][:2]
         hunt = "  ".join(f"{r['abbr']} {r['wl']}" for r in contenders)
-    ticket_border(d, (29, 646, 450, 751), step=28, radius=4, sides=True)
-    label(img, 240, 666, footer_title, 23, 380, ink=RED, font=nfl.FONT_SERIF)
+    ticket_border(d, (29, 647, 450, 751), step=30, radius=6, sides=True)
+    star(d, 51, 667, 7)
+    star(d, 428, 667, 7)
+    label(img, 240, 667, footer_title, 23, 345, ink=RED,
+          font="/usr/share/fonts/truetype/dejavu/DejaVuSerif-BoldItalic.ttf")
     d.line((47, 683, 433, 683), fill=RED, width=2)
     count = max(1, len(cells))
     for i, (name, status) in enumerate(cells):
