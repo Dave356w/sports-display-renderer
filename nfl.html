@@ -35,7 +35,17 @@
       </nav>
       <div class="meta">The image is regenerated automatically by GitHub Actions.</div>
     </section>
+    <section class="card">
+      <img id="playoffs" src="public/nfl_nfc_playoffs.png" alt="NFC playoff seeding e-paper display" width="480" height="800">
+      <nav>
+        <a href="public/nfl_nfc_playoffs.png">Open PNG</a>
+      </nav>
+      <div class="meta">NFC seeds if the season ended today.</div>
+    </section>
   </main>
-  <script>document.getElementById("display").src = "public/nfl_nfc_west.png?v=" + Date.now();</script>
+  <script>
+    document.getElementById("display").src = "public/nfl_nfc_west.png?v=" + Date.now();
+    document.getElementById("playoffs").src = "public/nfl_nfc_playoffs.png?v=" + Date.now();
+  </script>
 </body>
 </html>

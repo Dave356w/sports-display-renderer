@@ -416,7 +416,14 @@ def draw_crisp_text(img: Image.Image, xy, text: str, font, fill=BLACK, anchor: s
 
 
 def render_week_footer(img: Image.Image, week: int | None, games: list[dict]) -> None:
-    """Draw the This Week box in the same solid inks as the rest.
+    """The This Week box: one column per matchup, name over time or score."""
+    draw_footer(img, "THIS WEEK", week,
+                [(matchup_label(game), status_label(game)) for game in games])
+
+
+def draw_footer(img: Image.Image, footer_title: str, week: int | None,
+                cells: list[tuple[str, str]]) -> None:
+    """Draw the titled footer box in the same solid inks as the rest.
 
     The box's double rule and slab-serif title are drawn natively so the
     source artwork's miniature raster lettering cannot break into jagged bits.
@@ -430,9 +437,8 @@ def render_week_footer(img: Image.Image, week: int | None, games: list[dict]) ->
 
     # The title in the large background suffers from broken serifs when its
     # grayscale pixels are thresholded at 480x800. Typeset ONLY the footer's
-    # nine-letter slab-serif title at 4x resolution, then snap it to black ink.
+    # nine-character slab-serif title at 4x resolution, then snap it to black ink.
     # Keep its original physical bounding box, red rules and vintage character.
-    footer_title = "THIS WEEK"
     scale = 4
     font = load_font("/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-Bold.ttf",
                      24 * scale)
@@ -452,20 +458,19 @@ def render_week_footer(img: Image.Image, week: int | None, games: list[dict]) ->
     img.paste(BLACK, (166, 665), title_mask)
 
     draw_crisp_text(img, (41, 775), f"WEEK {week or '—'}", load_font(FONT_BOLD, 9), anchor="lm")
-    if not games:
+    if not cells:
         draw_crisp_text(img, (240, 722), "SCHEDULE UNAVAILABLE", load_font(FONT_BOLD, 14))
         return
-    games = games[:4]
+    cells = cells[:4]
     left, right = 37, 443
-    width = (right - left) / len(games)
-    name_size, time_size = (15, 13) if len(games) <= 3 else (12, 11)
-    for i, game in enumerate(games):
+    width = (right - left) / len(cells)
+    name_size, time_size = (15, 13) if len(cells) <= 3 else (12, 11)
+    for i, (name, status) in enumerate(cells):
         cx = left + width * (i + 0.5)
         if i:
             sx = int(left + width * i)
             for y in range(697, 749, 3):  # dotted column rule
                 draw.point((sx, y), fill=BLACK)
-        name, status = matchup_label(game), status_label(game)
         draw_crisp_text(img, (cx, 710), name,
                         fitted_font(name, FONT_HEAVY, name_size, int(width) - 8, 9))
         draw_crisp_text(img, (cx, 736), status,
@@ -505,12 +510,17 @@ def render(standings: list[dict], week: int | None, games: list[dict], now: date
 
     render_week_footer(img, week, games)
 
-    # One continuous frame, drawn last so nothing pasted above can break it.
+    draw_frame(img)
+    return img
+
+
+def draw_frame(img: Image.Image) -> None:
+    """One continuous frame, drawn last so nothing pasted earlier can break it."""
+    draw = ImageDraw.Draw(img)
     draw.rectangle((12, 12, 467, 787), outline=BLACK, width=2)
     for x in (20, 459):
         for y in (20, 779):
             draw.rectangle((x - 2, y - 2, x + 2, y + 2), fill=RED)
-    return img
 
 
 def main():
