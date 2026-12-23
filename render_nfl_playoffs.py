@@ -7,7 +7,7 @@ ends the same rows track each club's result by round, through the Super Bowl.
 
 ``public/nfl_nfc_west.png`` is the address the display polls. ``render_nfl.py``
 writes the standings there first; from the moment the NFC West is decided this
-script replaces it with the playoff board. A new season's schedule undoes that.
+script replaces it with the retro admission-ticket playoff board. A new season's schedule undoes that.
 
 Records and seeds come from the same nflverse ``games.csv`` as the division
 board (see ``nfl_seeding.py``). Clinch marks come from ESPN's standings feed and
@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 from PIL import Image, ImageDraw, ImageFont
 
 import render_nfl as nfl
+import render_nfl_ticket as ticket
 from nfl_seeding import (DIVISION_OF, DIVISIONS, Season, division_decided,
                          regular_season_over, seed_conference)
 from render_nfl import BLACK, BLUE, GREEN, RED, WHITE, YELLOW
@@ -376,12 +377,13 @@ def main() -> int:
         postseason = bracket([row["abbr"] for row in rows[:SEEDS]], games, now)
         print(f"  {postseason['title']}: {postseason['cells']}")
     image = render(rows, week, now, postseason)
-    outputs = [OUT]
+    ticket_image = ticket.render(rows, week, now, postseason)
+    outputs = [(OUT, image), (ticket.OUT, ticket_image)]
     if division_decided(games, DIVISIONS["NFC"]["WEST"]):
-        outputs.append(nfl.OUT)  # the address the display polls
-    for path in outputs:
+        outputs.append((nfl.OUT, ticket_image))  # the address the display polls
+    for path, board in outputs:
         path.parent.mkdir(parents=True, exist_ok=True)
-        image.save(path, format="PNG", optimize=True)
+        board.save(path, format="PNG", optimize=True)
         print(f"Wrote {path}")
     return 0
 

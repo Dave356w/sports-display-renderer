@@ -6,6 +6,7 @@ on:
     paths:
       - "render_nfl.py"
       - "render_nfl_playoffs.py"
+      - "render_nfl_ticket.py"
       - "nfl_seeding.py"
       - "tests/test_nfl_*.py"
       - "assets/nfl/**"
@@ -57,7 +58,7 @@ jobs:
         run: |
           git config user.name "sports-display-render-bot"
           git config user.email "actions@github.com"
-          git add public/nfl_nfc_west.png public/nfl_nfc_west_text.png public/nfl_nfc_playoffs.png
+          git add public/nfl_nfc_west.png public/nfl_nfc_west_text.png public/nfl_nfc_playoffs.png public/nfl_nfc_playoffs_ticket.png
           if ! git diff --cached --quiet; then
             git commit -m "Update NFC West display $(date -u +%Y-%m-%dT%H:%MZ)"
             git pull --rebase origin main
