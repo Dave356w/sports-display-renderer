@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "render_nfl.py"
-      - "tests/test_nfl_display.py"
+      - "render_nfl_playoffs.py"
+      - "nfl_seeding.py"
+      - "tests/test_nfl_*.py"
       - "assets/nfl/**"
       - ".github/workflows/render_nfl.yml"
   schedule:
@@ -48,12 +50,14 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
           python render_nfl.py
+          # The division board must still publish if the playoff board breaks.
+          python render_nfl_playoffs.py || echo "::warning::NFC playoff render failed"
 
       - name: Commit updated NFL render
         run: |
           git config user.name "sports-display-render-bot"
           git config user.email "actions@github.com"
-          git add public/nfl_nfc_west.png public/nfl_nfc_west_text.png
+          git add public/nfl_nfc_west.png public/nfl_nfc_west_text.png public/nfl_nfc_playoffs.png
           if ! git diff --cached --quiet; then
             git commit -m "Update NFC West display $(date -u +%Y-%m-%dT%H:%MZ)"
             git pull --rebase origin main

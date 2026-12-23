@@ -60,6 +60,24 @@ NFL_SAMPLE=1 python render_nfl.py
 
 Outputs: `public/nfl_nfc_west.png` and `public/nfl_nfc_west_text.png`
 
+### NFC playoff picture
+
+`render_nfl_playoffs.py` renders a companion board in the same style: the seven NFC seeds if the season ended today, with division winners above the red rule and wild cards below, plus the Wild Card games those seeds would produce and the next two clubs still alive.
+
+![NFC Playoff Picture](https://raw.githubusercontent.com/Dave356w/sports-display-renderer/main/public/nfl_nfc_playoffs.png)
+
+```bash
+python render_nfl_playoffs.py
+```
+
+Output: `public/nfl_nfc_playoffs.png`
+
+- Seeds are computed in `nfl_seeding.py` from the same nflverse results, using the NFL's division and wild-card tiebreakers through net points. Net touchdowns and the coin toss are not derivable from scores; a tie that reaches them falls back to alphabetical order.
+- The CLINCH column (`BYE`, `DIV`, `IN`) comes from ESPN's standings feed. If that feed fails, the column shows dashes and the seeds are unaffected.
+- If the results feed fails, the previous image is kept.
+- Seeds stop changing after Week 18; the board does not follow the postseason bracket.
+- Pennants are drawn at runtime for all 16 clubs in `assets/nfl/Graduate-Regular.ttf` (SIL Open Font License, see `Graduate-OFL.txt`).
+
 ### NFC West page
 
 `https://dave356w.github.io/sports-display-renderer/nfl.html`
@@ -67,7 +85,7 @@ Outputs: `public/nfl_nfc_west.png` and `public/nfl_nfc_west_text.png`
 ### Automation
 
 - `.github/workflows/render.yml` — MLB render every 6 hours.
-- `.github/workflows/render_nfl.yml` — NFC West render every 30 minutes and on manual dispatch; it only commits when the generated PNG changes.
+- `.github/workflows/render_nfl.yml` — NFC West and NFC playoff renders every 30 minutes and on manual dispatch; it only commits when the generated PNG changes.
 
 ## Matchup site + grading ledger
 
