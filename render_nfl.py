@@ -417,12 +417,13 @@ def draw_crisp_text(img: Image.Image, xy, text: str, font, fill=BLACK, anchor: s
 
 def render_week_footer(img: Image.Image, week: int | None, games: list[dict]) -> None:
     """The This Week box: one column per matchup, name over time or score."""
-    draw_footer(img, "THIS WEEK", week,
-                [(matchup_label(game), status_label(game)) for game in games])
+    draw_footer(img, "THIS WEEK", f"WEEK {week or '—'}",
+                [(matchup_label(game), status_label(game)) for game in games],
+                "SCHEDULE UNAVAILABLE")
 
 
-def draw_footer(img: Image.Image, footer_title: str, week: int | None,
-                cells: list[tuple[str, str]]) -> None:
+def draw_footer(img: Image.Image, footer_title: str, corner: str,
+                cells: list[tuple[str, str]], empty: str) -> None:
     """Draw the titled footer box in the same solid inks as the rest.
 
     The box's double rule and slab-serif title are drawn natively so the
@@ -457,9 +458,9 @@ def draw_footer(img: Image.Image, footer_title: str, week: int | None,
     draw.rectangle(TITLE_BOX, fill=WHITE)
     img.paste(BLACK, (166, 665), title_mask)
 
-    draw_crisp_text(img, (41, 775), f"WEEK {week or '—'}", load_font(FONT_BOLD, 9), anchor="lm")
+    draw_crisp_text(img, (41, 775), corner, load_font(FONT_BOLD, 9), anchor="lm")
     if not cells:
-        draw_crisp_text(img, (240, 722), "SCHEDULE UNAVAILABLE", load_font(FONT_BOLD, 14))
+        draw_crisp_text(img, (240, 722), empty, load_font(FONT_BOLD, 14))
         return
     cells = cells[:4]
     left, right = 37, 443
@@ -535,7 +536,11 @@ def main():
             week = current_week(games, now)
         except Exception as exc:
             print(f"WARNING: nflverse fetch failed: {exc}")
-            games, week = [], None
+            games = []
+        if not games:
+            # An all-zero board is worse than an old one.
+            print("No games available; keeping the previous NFC West images.")
+            return
 
     standings = compute_standings(games)
     schedule = week_schedule(games, week)
@@ -551,7 +556,8 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     output.save(OUT, format="PNG", optimize=True)
     print(f"Wrote {OUT} ({output.size[0]}x{output.size[1]})")
-    # Retain the exploration URL as an identical alias for existing clients.
+    # OUT is the display's address: render_nfl_playoffs.py replaces it with the
+    # playoff board once the division is decided. This copy is always standings.
     text_out = OUT.with_name("nfl_nfc_west_text.png")
     output.save(text_out, format="PNG", optimize=True)
     print(f"Wrote {text_out}")

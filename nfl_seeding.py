@@ -165,6 +165,38 @@ class Season:
         return ordered
 
 
+def division_decided(games: list[dict], clubs) -> bool:
+    """True once one club's record cannot be caught, or the season is over.
+
+    Judged on records alone, so a division won on a tiebreaker counts as decided
+    only when the regular season ends.
+    """
+    points = dict.fromkeys(clubs, 0.0)
+    remaining = dict.fromkeys(clubs, 0)
+    for g in games:
+        if g["game_type"] != "REG":
+            continue
+        for club, pf, pa in ((g["home"], g["home_score"], g["away_score"]),
+                             (g["away"], g["away_score"], g["home_score"])):
+            if club not in points:
+                continue
+            if not g["played"]:
+                remaining[club] += 1
+            else:
+                points[club] += 1 if pf > pa else 0.5 if pf == pa else 0
+    if not any(points.values()):
+        return False
+    if regular_season_over(games):
+        return True
+    leader = max(points, key=points.get)
+    return all(points[leader] > points[c] + remaining[c] for c in clubs if c != leader)
+
+
+def regular_season_over(games: list[dict]) -> bool:
+    regular = [g["played"] for g in games if g["game_type"] == "REG"]
+    return bool(regular) and all(regular)
+
+
 def _pct(record) -> float | None:
     wins, losses, ties = record
     played = wins + losses + ties

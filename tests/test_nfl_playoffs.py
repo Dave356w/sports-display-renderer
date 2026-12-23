@@ -1,12 +1,12 @@
 """Seeding rules and device-output gates for the NFC playoff board."""
 import itertools
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest import mock
 
 import render_nfl as nfl
 import render_nfl_playoffs as playoffs
-from nfl_seeding import DIVISIONS, Season, seed_conference
+from nfl_seeding import DIVISIONS, Season, division_decided, seed_conference
 
 
 def game(home, away, home_score, away_score, game_type="REG"):
@@ -44,6 +44,58 @@ class SeedingTests(unittest.TestCase):
     def test_empty_season_still_seeds_every_club_once(self):
         order = seed_conference(Season([]))
         self.assertEqual(len(set(order)), 16)
+
+
+class DivisionDecidedTests(unittest.TestCase):
+    WEST = DIVISIONS["NFC"]["WEST"]
+
+    def test_needs_a_lead_larger_than_the_games_left(self):
+        pending = dict(game("SEA", "DAL", None, None), played=False)
+        won = [game("SF", "ARI", 20, 10)]
+        self.assertFalse(division_decided([pending], self.WEST))
+        self.assertFalse(division_decided(won + [pending], self.WEST))  # SEA can tie
+        self.assertTrue(division_decided(won * 2 + [pending], self.WEST))
+
+
+class BracketTests(unittest.TestCase):
+    SEEDS = ["SF", "CHI", "NYG", "CAR", "DET", "MIN", "SEA"]
+    START = datetime(2027, 1, 16, 13, tzinfo=nfl.DISPLAY_TZ)
+
+    def played(self, kind, away, away_score, home_score, home, day=0):
+        return dict(game(home, away, home_score, away_score, kind),
+                    dt=self.START + timedelta(days=day))
+
+    def wild_card(self):
+        return [self.played("WC", "SEA", 20, 10, "CHI"),
+                self.played("WC", "MIN", 10, 20, "NYG"),
+                self.played("WC", "DET", 10, 20, "CAR")]
+
+    def test_reseeds_after_an_upset(self):
+        state = playoffs.bracket(self.SEEDS, self.wild_card(), self.START + timedelta(days=2))
+        self.assertEqual(state["title"], "DIVISIONAL")
+        self.assertEqual(state["cells"], [("SEA @ SF", "TBD"), ("CAR @ NYG", "TBD")])
+        self.assertEqual(state["alive"], ["SF", "NYG", "CAR", "SEA"])
+        self.assertEqual(state["results"]["SF"], ["BYE"])
+
+    def test_finished_round_lingers(self):
+        state = playoffs.bracket(self.SEEDS, self.wild_card(), self.START + timedelta(hours=5))
+        self.assertEqual(state["title"], "WILD CARD")
+        self.assertEqual(state["cells"][0], ("SEA @ CHI", "FINAL 20-10"))
+
+    def test_through_the_super_bowl_in_panel_colors(self):
+        games = self.wild_card() + [
+            self.played("DIV", "SEA", 10, 20, "SF", 7), self.played("DIV", "CAR", 10, 20, "NYG", 7),
+            self.played("CON", "NYG", 10, 20, "SF", 14)]
+        now = self.START + timedelta(days=16)
+        self.assertEqual(playoffs.bracket(self.SEEDS, games, now)["cells"], [("SF vs AFC", "TBD")])
+        games.append(self.played("SB", "SF", 20, 10, "BUF", 28))
+        now = self.START + timedelta(days=30)
+        state = playoffs.bracket(self.SEEDS, games, now)
+        self.assertEqual(state["results"]["SF"], ["BYE", "W", "W", "W"])
+        self.assertEqual(state["cells"], [("SF vs BUF", "FINAL 20-10")])
+        rows = [dict(seed=i, abbr=c) for i, c in enumerate(self.SEEDS, 1)]
+        img = playoffs.render(rows, None, now, state)
+        self.assertLessEqual(set(img.getdata()), set(nfl.PANEL_COLORS))
 
 
 class PlayoffDisplayTests(unittest.TestCase):

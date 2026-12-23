@@ -28,9 +28,9 @@
       <p>Live NFC West standings and this week's games, rendered at the reTerminal E1002's native 480×800 portrait resolution.</p>
     </header>
     <section class="card">
-      <img id="display" src="public/nfl_nfc_west.png" alt="NFC West standings e-paper display" width="480" height="800">
+      <img id="display" src="public/nfl_nfc_west_text.png" alt="NFC West standings e-paper display" width="480" height="800">
       <nav>
-        <a href="public/nfl_nfc_west.png">Open PNG</a>
+        <a href="public/nfl_nfc_west_text.png">Open PNG</a>
         <a href="https://github.com/Dave356w/sports-display-renderer">Repository</a>
       </nav>
       <div class="meta">The image is regenerated automatically by GitHub Actions.</div>
@@ -40,11 +40,11 @@
       <nav>
         <a href="public/nfl_nfc_playoffs.png">Open PNG</a>
       </nav>
-      <div class="meta">NFC seeds if the season ended today.</div>
+      <div class="meta">NFC seeds if the season ended today, then results by round.</div>
     </section>
   </main>
   <script>
-    document.getElementById("display").src = "public/nfl_nfc_west.png?v=" + Date.now();
+    document.getElementById("display").src = "public/nfl_nfc_west_text.png?v=" + Date.now();
     document.getElementById("playoffs").src = "public/nfl_nfc_playoffs.png?v=" + Date.now();
   </script>
 </body>
